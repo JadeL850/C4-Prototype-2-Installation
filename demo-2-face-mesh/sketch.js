@@ -78,6 +78,15 @@ const MIRROR     = true;
 //                  gives about a fifth of the size and three times as far
 //                  about a fifteenth, so people behind the main viewer look
 //                  much smaller.
+// NEAR_GAP       — camera eye gap (fraction of camera width) at which the
+//                  steep growth above stops. Closer than this (e.g. someone
+//                  seated at the computer, ~0.075) the eyes only grow gently,
+//                  so close-up eyes and irises stay a moderate size. People
+//                  further back than this are not affected.
+// NEAR_SIZE_CONTRAST — how fast eyes grow once closer than NEAR_GAP. 0 = no
+//                  growth at all; 1 = in proportion. With the values below a
+//                  seated person's eye gap is ~0.094 of the screen width
+//                  (≈180 px on 1920) instead of 0.15 (≈290 px).
 // MAX_EYE_SIZE   — cap (fraction of screen width) so someone leaning right
 //                  into the webcam doesn't fill the screen.
 // DOT_SIZE       — dot radius as a fraction of the on-screen distance between
@@ -87,7 +96,9 @@ const MIRROR     = true;
 const EYE_SIZE       = 0.15;
 const REFERENCE_GAP  = 0.075;
 const SIZE_CONTRAST  = 2.5;
-const MAX_EYE_SIZE   = 0.3;
+const NEAR_GAP       = 0.06;
+const NEAR_SIZE_CONTRAST = 0.4;
+const MAX_EYE_SIZE   = 0.15;
 const DOT_SIZE       = 0.025;
 const MIN_DOT_RADIUS = 1.5;
 
@@ -217,6 +228,14 @@ const TRACK_TIMEOUT_MS     = 1000;
 // a laptop screen, so lines don't linger at the bottom edge for long.
 const SCROLL_SPEED = 25;
 
+// ── Intro sequence ───────────────────────────────────────────────────────────
+// Before anyone is seen, the headline, subheadline and author credits fade in
+// one after another, INTRO_STEP_MS apart. The rest of the article stays hidden
+// and still until a pair of eyes is detected; then it fades in and the whole
+// article starts scrolling.
+const INTRO_FIRST_MS = 600;    // delay before the headline appears
+const INTRO_STEP_MS  = 1500;   // gap between headline → subheadline → credits
+
 // =============================================================================
 // FACE REGION INDEX SETS
 // =============================================================================
@@ -261,34 +280,34 @@ const IRIS_INDICES = new Set(EYES.flatMap(eye => [eye.irisCenter, ...eye.irisEdg
 // =============================================================================
 // COLOUR PALETTES
 // =============================================================================
-// One palette per person, so visitors can pick out their own eyes. All
-// colours come from the installation palette (see :root in index.html):
-const VERMILION    = "#FF4F2E";
-const PAPER_WHITE  = "#F2EFE8";
-const LEMON        = "#F4E31C";
-const SIGNAL_GREEN = "#2ED46A";
-const CYAN         = "#2BC3E6";
-const COBALT       = "#2F5BFF";
+// One palette per person, so visitors can pick out their own eyes. Every
+// colour comes from the installation palette (see :root in index.html):
+const SKY     = "#74C3EE";
+const MAGENTA = "#FF3DF2";
+const YELLOW  = "#FFE14D";
+const RED     = "#FF3B4E";
 //
-// The names follow the colours surveillance and tracking systems use to
-// mark individual subjects (NATO APP-6: blue = friendly, red = hostile,
-// green = neutral, yellow = unknown; CCTV analytics adds alert markings).
+//   eye  — eye-outline dots
+//   iris — iris dots, always a different colour from the eye outline so the
+//          iris stands out
 //
-//   eye  — eye-outline dots, in the subject's marking colour
-//   iris — iris dots, in a contrasting colour from the same set so the
-//          iris always stands out from the eye
-//
-// Palettes are handed out in this order. Anyone currently in view gets a
-// palette no one else is using; with more people than palettes, colours
-// start to repeat.
+// All 12 eye/iris combinations of the four colours are used. They are
+// ordered so that neighbouring palettes share neither colour, and new people
+// get a random pick from the combinations nobody in view is using, so the
+// colours vary from visitor to visitor.
 const PALETTES = [
-  { name: "FRIENDLY",           eye: COBALT,       iris: LEMON },
-  { name: "HOSTILE",            eye: VERMILION,    iris: CYAN },
-  { name: "NEUTRAL",            eye: SIGNAL_GREEN, iris: VERMILION },
-  { name: "UNKNOWN",            eye: LEMON,        iris: COBALT },
-  { name: "FLAGGED",            eye: CYAN,         iris: VERMILION },
-  { name: "PERSON OF INTEREST", eye: PAPER_WHITE,  iris: VERMILION },
-  { name: "IDENTIFIED",         eye: SIGNAL_GREEN, iris: COBALT }
+  { eye: SKY,     iris: MAGENTA },
+  { eye: YELLOW,  iris: RED     },
+  { eye: MAGENTA, iris: SKY     },
+  { eye: RED,     iris: YELLOW  },
+  { eye: SKY,     iris: YELLOW  },
+  { eye: MAGENTA, iris: RED     },
+  { eye: YELLOW,  iris: SKY     },
+  { eye: RED,     iris: MAGENTA },
+  { eye: SKY,     iris: RED     },
+  { eye: YELLOW,  iris: MAGENTA },
+  { eye: RED,     iris: SKY     },
+  { eye: MAGENTA, iris: YELLOW  }
 ];
 
 // =============================================================================
@@ -345,6 +364,7 @@ window.onload = async function () {
   }
 
   startArticleScroll();
+  startIntro();
 
   showStatus("Loading MediaPipe runtime...");
 
@@ -519,6 +539,7 @@ window.onload = async function () {
         }
         const result = faceLandmarker.detectForVideo(video, ts);
         faceResults = result.faceLandmarks ?? [];
+        if (faceResults.length) eyesDetected();
         if (debugMode) {
           console.log(`Detected ${faceResults.length} face(s).`);
         }
@@ -700,13 +721,16 @@ window.onload = async function () {
   let gazeTracks = [];
 
   /**
-   * pickPalette — the palette used by the fewest people currently in view
-   * (in list order on a tie), so people in view never share a colour until
-   * there are more people than palettes.
+   * pickPalette — a random palette from those used by the fewest people
+   * currently in view, so people in view never share a combination until
+   * there are more people than palettes, and each new visitor gets a
+   * different-looking pair of eyes.
    */
   function pickPalette() {
     const counts = PALETTES.map(p => gazeTracks.filter(t => t.palette === p).length);
-    return PALETTES[counts.indexOf(Math.min(...counts))];
+    const fewest = Math.min(...counts);
+    const free   = PALETTES.filter((p, i) => counts[i] === fewest);
+    return free[Math.floor(Math.random() * free.length)];
   }
 
   /**
@@ -927,9 +951,13 @@ window.onload = async function () {
 
     // On-screen eye gap: EYE_SIZE at the reference distance, shrinking
     // steeply (SIZE_CONTRAST) as the person's camera eye gap gets smaller.
+    // Closer than NEAR_GAP the growth flattens (NEAR_SIZE_CONTRAST), so a
+    // seated person close to the webcam doesn't get oversized eyes.
     const cameraGap = Math.hypot((right.x - left.x) * vw, (right.y - left.y) * vh);
+    const farGap    = Math.min(cameraGap, NEAR_GAP * vw);
+    const nearBoost = Math.pow(Math.max(1, cameraGap / (NEAR_GAP * vw)), NEAR_SIZE_CONTRAST);
     const eyeGap    = Math.min(
-      EYE_SIZE * w * Math.pow(cameraGap / (REFERENCE_GAP * vw), SIZE_CONTRAST),
+      EYE_SIZE * w * Math.pow(farGap / (REFERENCE_GAP * vw), SIZE_CONTRAST) * nearBoost,
       MAX_EYE_SIZE * w
     );
 
@@ -1016,12 +1044,59 @@ window.onload = async function () {
 };
 
 // =============================================================================
+// INTRO SEQUENCE
+// =============================================================================
+// The stage element gets a class for each step; index.html hides each part of
+// the article until its class is present. Using classes on the stage (rather
+// than on the article itself) means the looped copy of the article follows
+// along too.
+
+let articleScrolling = false;   // read by startArticleScroll
+let introDone        = false;
+let eyesSeen         = false;
+
+/**
+ * startIntro — fades in the headline, subheadline and credits in turn.
+ */
+function startIntro() {
+  const stage = document.getElementById("articleStage");
+  if (!stage) return;
+  ["show-headline", "show-subheadline", "show-credits"].forEach((cls, i) => {
+    setTimeout(() => {
+      stage.classList.add(cls);
+      if (i === 2) {
+        introDone = true;
+        if (eyesSeen) startReading();
+      }
+    }, INTRO_FIRST_MS + i * INTRO_STEP_MS);
+  });
+}
+
+/**
+ * eyesDetected — called whenever a face is found. The first time, it starts
+ * the article (or waits for the intro to finish if it is still playing).
+ */
+function eyesDetected() {
+  if (eyesSeen) return;
+  eyesSeen = true;
+  if (introDone) startReading();
+}
+
+/**
+ * startReading — reveals the article body and starts the scroll.
+ */
+function startReading() {
+  document.getElementById("articleStage")?.classList.add("reading");
+  articleScrolling = true;
+}
+
+// =============================================================================
 // ARTICLE SCROLL
 // =============================================================================
 
 /**
  * startArticleScroll — moves the background article up the screen at
- * SCROLL_SPEED pixels per second, forever. A copy of the article is placed
+ * SCROLL_SPEED pixels per second, forever, once articleScrolling is true. A copy of the article is placed
  * directly underneath the original; when the first copy has scrolled fully
  * out of view the position jumps back by exactly one article height, which
  * looks identical, so the loop is seamless.
@@ -1044,7 +1119,8 @@ function startArticleScroll() {
     const dt = Math.min((now - lastTime) / 1000, 0.1);
     lastTime = now;
 
-    offset += SCROLL_SPEED * dt;
+    // Hold still until eyes are detected (see startIntro / eyesDetected).
+    if (articleScrolling) offset += SCROLL_SPEED * dt;
     const loopHeight = article.offsetHeight;
     if (loopHeight > 0 && offset >= loopHeight) offset -= loopHeight;
 

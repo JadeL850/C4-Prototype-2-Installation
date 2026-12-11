@@ -11,32 +11,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eye Tracking | MediaPipe</title>
-  <!-- Type (Google Fonts, with system fallbacks if offline):
-       Barlow Condensed — headlines · Hanken Grotesk — main text ·
-       Share Tech Mono — small text such as credits and dates. -->
+  <!-- Type: IBM Plex Mono Bold — headlines (Google Fonts) ·
+       Trade Gothic — body text, credits and all small text. Trade Gothic is a
+       commercial font: it loads from the computer's installed copy, or from
+       fonts/ (kept out of git), with Helvetica/Arial as the fallback. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Hanken+Grotesk:ital,wght@0,300..700;1,300..700&family=Share+Tech+Mono&display=swap">
-  <script defer src="sketch.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@700&display=swap">
+  <script defer src="sketch.js?v=2"></script>
   <style>
+    @font-face {
+      font-family: "Trade Gothic";
+      src: local("Trade Gothic Light"), local("TradeGothic-Light"), url(fonts/trade-gothic-light.otf) format("opentype");
+      font-weight: 300;
+    }
+    @font-face {
+      font-family: "Trade Gothic";
+      src: local("Trade Gothic"), local("TradeGothic"), url(fonts/trade-gothic-regular.otf) format("opentype");
+      font-weight: 400 700;
+    }
+
     /* Colour palette. The accent colours are also used for the eyes in
        sketch.js (PALETTES). */
     :root {
       --ground:        #08080A;
-      --vermilion:     #FF4F2E;
       --paper-white:   #F2EFE8;
-      --lemon:         #F4E31C;
-      --signal-green:  #2ED46A;
-      --cyan:          #2BC3E6;
-      --cobalt:        #2F5BFF;
+      --sky:           #74C3EE;
+      --magenta:       #FF3DF2;
+      --yellow:        #FFE14D;
+      --red:           #FF3B4E;
       --ink-on-colour: #0B0B0C;
       --headline-text: #F2EFE8;
       --body-text:     #8A8780;
       --rule:          rgba(138, 135, 128, 0.35);  /* body text, faded */
 
-      --font-headline: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-      --font-body:     'Hanken Grotesk', 'Helvetica Neue', Arial, sans-serif;
-      --font-small:    'Share Tech Mono', ui-monospace, 'Courier New', monospace;
+      --font-headline: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+      --font-body:     'Trade Gothic', 'Helvetica Neue', Arial, sans-serif;
+      --font-small:    'Trade Gothic', 'Helvetica Neue', Arial, sans-serif;
     }
 
     html, body {
@@ -89,9 +100,9 @@
 
     .article h1 {
       font-family: var(--font-headline);
-      font-size: 2.1em;          /* ~5.5vw — sized for a long, multi-line headline */
+      font-size: 1.6em;          /* ~4.2vw — Plex Mono is wide, so smaller than a condensed face */
       font-weight: 700;
-      line-height: 0.98;
+      line-height: 1.08;
       letter-spacing: 0;
       text-transform: uppercase;
       color: var(--headline-text);
@@ -102,9 +113,9 @@
     .article h2 {
       font-family: var(--font-headline);
       font-size: 0.95em;
-      font-weight: 600;
+      font-weight: 700;
       line-height: 1.1;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.02em;
       text-transform: uppercase;
       color: var(--headline-text);
       margin: 2.4em 0 0.9em;
@@ -145,7 +156,7 @@
     }
 
     .article .byline strong {
-      font-weight: 400;          /* Share Tech Mono has one weight; colour does the emphasis */
+      font-weight: 400;          /* colour does the emphasis */
       color: var(--paper-white);
     }
 
@@ -163,6 +174,27 @@
     .article .byline-dates time + time::before {
       content: "·";
       margin: 0 0.6em;
+    }
+
+    /* ── Intro sequence (driven by sketch.js) ──
+       Headline, subheadline and credits fade in one by one; the body stays
+       hidden until eyes are detected and the article starts scrolling. */
+    .article h1,
+    .article .summary,
+    .article .byline,
+    .article > p:not(.summary),
+    .article > h2 {
+      transition: opacity 1.4s ease, transform 1.4s ease;
+    }
+    #articleStage:not(.show-headline)    .article h1,
+    #articleStage:not(.show-subheadline) .article .summary,
+    #articleStage:not(.show-credits)     .article .byline {
+      opacity: 0;
+      transform: translateY(0.4em);
+    }
+    #articleStage:not(.reading) .article > p:not(.summary),
+    #articleStage:not(.reading) .article > h2 {
+      opacity: 0;
     }
 
     /* Keeps hyphenated ages like "27-year-old" on one line. */

@@ -16,3 +16,6 @@ npm-debug.log*
 
 # Dependencies (if anyone adds a package.json)
 node_modules/
+
+# Trade Gothic is a commercial font: kept on the installation machine only
+**/fonts/trade-gothic-*.otf
