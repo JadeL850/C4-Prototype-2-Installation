@@ -233,8 +233,8 @@ const SCROLL_SPEED = 25;
 // one after another, INTRO_STEP_MS apart. The rest of the article stays hidden
 // and still until a pair of eyes is detected; then it fades in and the whole
 // article starts scrolling.
-const INTRO_FIRST_MS = 600;    // delay before the headline appears
-const INTRO_STEP_MS  = 1500;   // gap between headline → subheadline → credits
+const INTRO_FIRST_MS = 1500;   // delay before the headline appears
+const INTRO_STEP_MS  = 3200;   // gap between headline → subheadline → credits
 
 // =============================================================================
 // FACE REGION INDEX SETS

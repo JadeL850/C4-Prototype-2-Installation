@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@700&display=swap">
-  <script defer src="sketch.js?v=2"></script>
+  <script defer src="sketch.js?v=3"></script>
   <style>
     @font-face {
       font-family: "Trade Gothic";
@@ -179,22 +179,29 @@
     /* ── Intro sequence (driven by sketch.js) ──
        Headline, subheadline and credits fade in one by one; the body stays
        hidden until eyes are detected and the article starts scrolling. */
+    /* Each part rises slowly into place and comes into focus from a blur. */
     .article h1,
     .article .summary,
-    .article .byline,
+    .article .byline {
+      transition: opacity 2.8s cubic-bezier(.22,.61,.36,1),
+                  transform 3.2s cubic-bezier(.16,1,.3,1),
+                  filter 2.8s cubic-bezier(.22,.61,.36,1);
+    }
     .article > p:not(.summary),
     .article > h2 {
-      transition: opacity 1.4s ease, transform 1.4s ease;
+      transition: opacity 3s ease, filter 3s ease;
     }
     #articleStage:not(.show-headline)    .article h1,
     #articleStage:not(.show-subheadline) .article .summary,
     #articleStage:not(.show-credits)     .article .byline {
       opacity: 0;
-      transform: translateY(0.4em);
+      transform: translateY(1.2em);
+      filter: blur(14px);
     }
     #articleStage:not(.reading) .article > p:not(.summary),
     #articleStage:not(.reading) .article > h2 {
       opacity: 0;
+      filter: blur(8px);
     }
 
     /* Keeps hyphenated ages like "27-year-old" on one line. */
